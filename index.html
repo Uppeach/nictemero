@@ -1,0 +1,297 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>nictemero</title>
+<meta name="description" content="Un giorno e una notte di musica generativa. Nove device Max for Live di Uppeach suonano nel browser, il tempo sale con il giorno.">
+<meta name="theme-color" content="#0b1020" id="themeColor">
+<link rel="icon" href="icon-192.png">
+<style>
+  /* VOICE quiet, nocturnal, exact
+     IDEA the sky over Rome as a radio dial: the colour is the time
+     PICTURE one full-screen gradient computed from the real sun height, breathing softly with the music
+     COLOUR whatever the sky is now; ink flips light/dark with it
+     TYPE one sans, four sizes; LAYOUT corners only, centre left empty */
+  :root { --ink: #eef0f3; --dim: rgba(238,240,243,.62); --line: rgba(238,240,243,.35); --sans: "Helvetica Neue", Helvetica, Arial, sans-serif; }
+  :root.light { --ink: #15171c; --dim: rgba(21,23,28,.62); --line: rgba(21,23,28,.3); }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; font-family: var(--sans); color: var(--ink); -webkit-font-smoothing: antialiased; }
+  body { background: #0b1020; transition: color 2s; }
+  #sky, #glow { position: fixed; inset: 0; pointer-events: none; }
+  #sky { transition: background 1.5s linear; }
+  #glow { opacity: 0; will-change: opacity; transition: opacity .25s linear; }
+  .ui { position: fixed; z-index: 2; }
+  #head { top: max(22px, env(safe-area-inset-top)); left: 24px; }
+  #head h1 { margin: 0; font-size: 22px; font-weight: 400; letter-spacing: .02em; }
+  #head p { margin: 4px 0 0; font-size: 13px; color: var(--dim); }
+  #clock { top: max(22px, env(safe-area-inset-top)); right: 24px; text-align: right; }
+  #time { font-size: 22px; font-weight: 300; font-variant-numeric: tabular-nums; }
+  #time small { font-size: 13px; color: var(--dim); margin-left: 4px; }
+  #fascia { font-size: 13px; color: var(--dim); margin-top: 4px; }
+  #info { left: 24px; bottom: max(24px, env(safe-area-inset-bottom)); font-size: 13px; line-height: 1.6; max-width: calc(100vw - 48px - 340px); }
+  #tempo { font-size: 16px; font-variant-numeric: tabular-nums; }
+  #devs { color: var(--dim); }
+  #note { color: var(--dim); }
+  #ctl { right: 24px; bottom: max(24px, env(safe-area-inset-bottom)); display: flex; align-items: center; gap: 10px; }
+  button { font: 13px var(--sans); color: var(--ink); background: transparent; border: 1px solid var(--line); border-radius: 999px; padding: 9px 15px; min-height: 40px; cursor: pointer; transition: border-color .3s, background .3s; }
+  button:hover, button:focus-visible { border-color: var(--ink); outline: none; }
+  button[aria-pressed="true"] { background: color-mix(in srgb, var(--ink) 12%, transparent); }
+  #vol { width: 96px; accent-color: currentColor; color: var(--ink); }
+  #start { left: 50%; top: 50%; transform: translate(-50%, -50%); text-align: center; transition: opacity .8s; }
+  #play { font-size: 15px; padding: 15px 30px; letter-spacing: .04em; }
+  #start p { font-size: 13px; color: var(--dim); margin: 14px 0 0; }
+  body.playing #start { opacity: 0; pointer-events: none; }
+  body:not(.playing) #stopBtn { display: none; }
+  #drawer { top: 0; right: 0; bottom: 0; width: min(420px, 100vw); padding: max(24px, env(safe-area-inset-top)) 26px 26px; overflow-y: auto; transform: translateX(105%); transition: transform .45s; z-index: 5;
+    background: rgba(10,12,18,.9); color: #eef0f3; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); font-size: 15px; line-height: 1.55; }
+  #drawer.open { transform: none; }
+  #drawer h2 { font-size: 22px; font-weight: 400; margin: 0 0 18px; }
+  #drawer h3 { font-size: 13px; font-weight: 500; margin: 24px 0 6px; }
+  #drawer table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  #drawer td { padding: 7px 0; vertical-align: top; border-bottom: 1px solid rgba(238,240,243,.12); }
+  #drawer td:first-child { white-space: nowrap; padding-right: 14px; }
+  #drawer td:last-child { color: rgba(238,240,243,.7); }
+  #drawer p { color: rgba(238,240,243,.8); margin: 8px 0; }
+  #drawer button { color: #eef0f3; border-color: rgba(238,240,243,.35); }
+  #closeBtn { position: absolute; top: max(18px, env(safe-area-inset-top)); right: 18px; }
+  @media (max-width: 720px) {
+    #head h1, #time { font-size: 19px; }
+    #head p { max-width: calc(100vw - 48px - 120px); }
+    #info { right: 24px; max-width: none; bottom: calc(max(24px, env(safe-area-inset-bottom)) + 62px); }
+    #ctl { left: 24px; justify-content: space-between; }
+    #vol { flex: 1; min-width: 60px; }
+    #ctl button { padding: 9px 12px; }
+  }
+  @media (prefers-reduced-motion: reduce) { #sky, #glow, #drawer, #start, body { transition: none; } }
+</style>
+</head>
+<body>
+<div id="sky"></div>
+<div id="glow"></div>
+
+<header id="head" class="ui">
+  <h1>nictemero</h1>
+  <p>un giorno e una notte di musica generativa</p>
+</header>
+
+<div id="clock" class="ui">
+  <div id="time">--:--<small>Roma</small></div>
+  <div id="fascia">—</div>
+</div>
+
+<div id="start" class="ui">
+  <button id="play">ascolta</button>
+  <p>sempre in onda, lo stesso istante per tutti</p>
+</div>
+
+<div id="info" class="ui" aria-live="polite">
+  <div id="tempo">—</div>
+  <div id="devs"></div>
+  <div id="note"></div>
+</div>
+
+<div id="ctl" class="ui">
+  <input id="vol" type="range" min="0" max="1" step="0.01" value="0.9" aria-label="Volume">
+  <button id="sleepBtn" aria-pressed="false" title="Spegnimento automatico">timer</button>
+  <button id="infoBtn">palinsesto</button>
+  <button id="stopBtn">stop</button>
+</div>
+
+<aside id="drawer" class="ui" aria-label="Palinsesto">
+  <button id="closeBtn">chiudi</button>
+  <h2>palinsesto</h2>
+  <table>
+    <tr><td>05–10 alba</td><td>60→72 BPM · Corsair, Turquoise, Telephasic rarefatto</td></tr>
+    <tr><td>10–18 giorno</td><td>72→90 BPM · Turquoise, Basscadet in drone, Telephasic, Corsair</td></tr>
+    <tr><td>18–23 sera</td><td>90→115 BPM · Cichli, Turquoise, Basscadet, Telephasic, Gyroscope in dub, Chiastic</td></tr>
+    <tr><td>23–05 notte</td><td>115→140 BPM entro le 2 · Gyroscope, Chiastic, Vletrmx, Cichli, Telephasic, Basscadet, Corsair · dalle 4 si torna a 60</td></tr>
+  </table>
+  <p>Ora di Roma. Il tempo sale per tutto il giorno senza salti, ogni passaggio di fascia è una dissolvenza di quattro minuti. Sul master: riverbero e delay, Amber Bus, un passa-basso a 8 kHz.</p>
+  <h3>Il colore</h3>
+  <p>È il cielo di Roma in questo momento, calcolato dall'altezza del sole. La musica si sveglia alle cinque, prima della luce.</p>
+  <h3>Come funziona</h3>
+  <p>Non c'è streaming: la musica nasce nel tuo browser da nove device Max for Live della Generative Series di Uppeach, tradotti dal codice gen~ a JavaScript. L'orologio decide fascia, tempo, tonalità, sezioni e seed: chi ascolta nello stesso momento sente la stessa struttura, e batteria, basso e motivo si allineano entro due sezioni.</p>
+  <h3>Nictemero</h3>
+  <p>Dal greco: ciò che dura un giorno e una notte. Ventiquattro ore senza un inizio stabilito.</p>
+  <h3>Crediti</h3>
+  <p>Musica e device: Uppeach. La serie è ispirata alla Lucien Dargue Series di Emiliano Pennisi; la radio a etere di Alessandro Bonino e a lunazione.</p>
+  <p id="clockInfo" style="font-size:13px;color:rgba(238,240,243,.6)"></p>
+</aside>
+
+<script>
+{
+  'use strict';
+  const $ = id => document.getElementById(id);
+  const hosted = location.protocol === 'https:' && !/claude|anthropic/.test(location.hostname);
+  let clockFix = 0;
+  const now = () => Date.now() + clockFix * 1000;
+
+  // ---------- Rome time and fasce ----------
+  const fmtRome = new Intl.DateTimeFormat('it-IT', { timeZone: 'Europe/Rome', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+  function romeOffsetMin(ms) {
+    const f = new Intl.DateTimeFormat('en-US', { timeZone: 'Europe/Rome', hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric', second: 'numeric' });
+    const p = {}; for (const x of f.formatToParts(new Date(ms))) p[x.type] = +x.value;
+    return Math.round((Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second) - Math.floor(ms / 1000) * 1000) / 60000);
+  }
+  function offsetsTable() {
+    const out = []; const h0 = Math.floor(now() / 3600000) * 3600000; let last = null;
+    for (let h = -80; h <= 80; h++) { const t = h0 + h * 3600000, o = romeOffsetMin(t); if (o !== last) { out.push({ from: last === null ? -8.64e15 : t, off: o }); last = o; } }
+    return out;
+  }
+  const FASCE = [['alba', 5, 10, '60→72'], ['giorno', 10, 18, '72→90'], ['sera', 18, 23, '90→115'], ['notte', 23, 29, '115→140']];
+  function fasciaNow(ms) { const d = new Date(ms + romeOffsetMin(ms) * 60000); let h = d.getUTCHours() + d.getUTCMinutes() / 60; if (h < 5) h += 24; return FASCE.find(f => h >= f[1] && h < f[2]) || FASCE[3]; }
+
+  // ---------- the sky over Rome ----------
+  function sunElev(ms, lat = 41.9028, lon = 12.4964) {
+    const r = Math.PI / 180, d = ms / 86400000 - 10957.5;
+    const g = (357.529 + 0.98560028 * d) * r, q = 280.459 + 0.98564736 * d;
+    const L = (q + 1.915 * Math.sin(g) + 0.020 * Math.sin(2 * g)) * r, e = (23.439 - 0.00000036 * d) * r;
+    const ra = Math.atan2(Math.cos(e) * Math.sin(L), Math.cos(L)), dec = Math.asin(Math.sin(e) * Math.sin(L));
+    const gmst = (18.697374558 + 24.06570982441908 * d) % 24;
+    let ha = ((gmst * 15 + lon) * r - ra) % (2 * Math.PI); if (ha > Math.PI) ha -= 2 * Math.PI; if (ha < -Math.PI) ha += 2 * Math.PI;
+    return { el: Math.asin(Math.sin(lat * r) * Math.sin(dec) + Math.cos(lat * r) * Math.cos(dec) * Math.cos(ha)) / r, pm: ha > 0 };
+  }
+  // [elevation, zenith colour, horizon colour]
+  const SKY = [
+    [-90, [5, 7, 16], [9, 12, 26]],
+    [-18, [7, 10, 24], [14, 20, 42]],
+    [-12, [10, 16, 40], [30, 36, 70]],
+    [-6, [22, 30, 70], [92, 70, 110]],
+    [-2, [44, 56, 104], [196, 120, 118]],
+    [1, [70, 96, 150], [236, 160, 112]],
+    [5, [104, 140, 186], [242, 196, 150]],
+    [12, [128, 170, 208], [222, 214, 196]],
+    [30, [110, 160, 206], [200, 222, 232]],
+    [90, [92, 146, 200], [186, 214, 232]],
+  ];
+  const mixc = (a, b, k) => a.map((v, i) => v + (b[i] - v) * k);
+  function skyAt(ms) {
+    const { el, pm } = sunElev(ms);
+    let k = 0; while (k < SKY.length - 2 && el > SKY[k + 1][0]) k++;
+    const [e0, z0, h0] = SKY[k], [e1, z1, h1] = SKY[k + 1];
+    const t = Math.min(1, Math.max(0, (el - e0) / (e1 - e0)));
+    let z = mixc(z0, z1, t), h = mixc(h0, h1, t);
+    // evenings are warmer than mornings near the horizon
+    if (pm && el > -8 && el < 10) { const w = 1 - Math.abs(el - 1) / 9; h = mixc(h, [h[0] * 1.08, h[1] * 0.9, h[2] * 0.78], Math.max(0, w)); }
+    return { z, h, el };
+  }
+  const css = c => `rgb(${c.map(v => Math.round(Math.max(0, Math.min(255, v)))).join(',')})`;
+  const lum = c => (0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]) / 255;
+  function paintSky() {
+    const s = skyAt(now());
+    const mid = mixc(s.z, s.h, 0.55);
+    $('sky').style.background = `linear-gradient(180deg, ${css(s.z)} 0%, ${css(mixc(s.z, s.h, 0.45))} 55%, ${css(s.h)} 100%)`;
+    $('glow').style.background = `radial-gradient(120% 70% at 50% 100%, ${css(mixc(s.h, [255, 255, 255], 0.25))} 0%, transparent 70%)`;
+    document.documentElement.classList.toggle('light', lum(mid) > 0.55);
+    $('themeColor').content = css(s.z);
+    document.body.style.background = css(s.z);
+  }
+  setInterval(paintSky, 30000); paintSky();
+
+  // ---------- on air info ----------
+  const NAMES = { Corsair: 'Corsair', Turquoise: 'Turquoise', Cichli: 'Cichli', Basscadet: 'Basscadet', Telephasic: 'Telephasic', Gyroscope9: 'Gyroscope', Chiastic: 'Chiastic', Vletrmx: 'Vletrmx' };
+  let state = null, playing = false;
+  function paintClock() {
+    const t = now(), F = fasciaNow(t);
+    $('time').innerHTML = '';
+    $('time').append(fmtRome.format(new Date(t)));
+    const sm = document.createElement('small'); sm.textContent = 'Roma'; $('time').append(sm);
+    $('fascia').textContent = `${F[0]} · ${String(F[1] % 24).padStart(2, '0')}–${String(F[2] % 24).padStart(2, '0')}`;
+    if (!state) $('tempo').textContent = `${F[3]} BPM`;
+  }
+  setInterval(paintClock, 1000); paintClock();
+  function onState(s) {
+    state = s;
+    $('tempo').textContent = `${s.bpm.toFixed(1)} BPM · ${s.key || ''}`;
+    const on = Object.entries(s.devices).filter(([k, d]) => d.g > 0.05 && !d.shed).map(([k]) => NAMES[k]);
+    $('devs').textContent = on.map(x => x.replace(' ', '\u00a0')).join(' · ') + (on.length ? ' · Amber\u00a0Bus' : '');
+    const shed = Object.values(s.devices).filter(d => d.shed && d.g > 0.001).length;
+    $('note').textContent = shed ? `${shed === 1 ? 'uno strumento è' : shed + ' strumenti sono'} in pausa per non far gracchiare l'audio` : '';
+    // breathing: a few points of light following the level
+    const lv = Math.min(1, Math.sqrt(s.rms || 0) * 2.2);
+    $('glow').style.opacity = (0.06 + 0.22 * lv).toFixed(3);
+  }
+
+  // ---------- audio ----------
+  let ac = null, node = null, master = null, quiet = null, anchorTimer = null;
+  function silence() {
+    const n = 8000, b = new ArrayBuffer(44 + n), v = new DataView(b), s = (o, t) => { for (let i = 0; i < t.length; i++) v.setUint8(o + i, t.charCodeAt(i)); };
+    s(0, 'RIFF'); v.setUint32(4, 36 + n, true); s(8, 'WAVE'); s(12, 'fmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+    v.setUint32(24, 8000, true); v.setUint32(28, 8000, true); v.setUint16(32, 1, true); v.setUint16(34, 8, true); s(36, 'data'); v.setUint32(40, n, true);
+    for (let i = 0; i < n; i++) v.setUint8(44 + i, 128);
+    return URL.createObjectURL(new Blob([b], { type: 'audio/wav' }));
+  }
+  function postAnchor() {
+    if (!ac || !node) return;
+    const sr = ac.sampleRate, ts = ac.getOutputTimestamp ? ac.getOutputTimestamp() : null;
+    let frame, ms;
+    if (ts && ts.contextTime > 0 && ts.performanceTime > 0) { frame = ts.contextTime * sr; ms = performance.timeOrigin + ts.performanceTime + clockFix * 1000; }
+    else { frame = ac.currentTime * sr; ms = now() + ((ac.outputLatency || 0) + (ac.baseLatency || 0)) * 1000; }
+    node.port.postMessage({ type: 'anchor', frame, ms });
+  }
+  async function start() {
+    if (playing) return;
+    playing = true; document.body.classList.add('playing');
+    try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) {}
+    try { ac = new AudioContext({ sampleRate: 32000, latencyHint: 'playback' }); }
+    catch (e) { ac = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: 'playback' }); }
+    ac.resume().catch(() => {});
+    try { quiet = quiet || new Audio(silence()); quiet.loop = true; quiet.play().catch(() => {}); } catch (e) {}
+    if ('mediaSession' in navigator) try {
+      navigator.mediaSession.metadata = new MediaMetadata({ title: 'nictemero', artist: 'Uppeach · Generative Series', album: 'un giorno e una notte di musica generativa' });
+      navigator.mediaSession.setActionHandler('pause', () => playing && stop());
+      navigator.mediaSession.setActionHandler('play', () => !playing && start());
+      navigator.mediaSession.playbackState = 'playing';
+    } catch (e) {}
+    try { await ac.audioWorklet.addModule('radio-worklet.js?v=202611301724'); }
+    catch (e) { $('note').textContent = 'Questo browser non supporta AudioWorklet.'; stop(); return; }
+    if (!playing) return;
+    node = new AudioWorkletNode(ac, 'nictemero', { numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [2], processorOptions: { offsets: offsetsTable() } });
+    node.port.onmessage = e => { if (e.data.type === 'state') onState(e.data.s); };
+    master = ac.createGain(); master.gain.value = +$('vol').value;
+    node.connect(master); master.connect(ac.destination);
+    postAnchor(); setTimeout(postAnchor, 400);
+    anchorTimer = setInterval(() => { postAnchor(); if (sleepEnd && Date.now() > sleepEnd) stop(); }, 4000);
+  }
+  function stop() {
+    playing = false; document.body.classList.remove('playing');
+    clearInterval(anchorTimer);
+    const old = ac; ac = null; node = null; state = null;
+    if (old) { try { master.gain.setTargetAtTime(0, old.currentTime, 0.4); } catch (e) {} setTimeout(() => old.close().catch(() => {}), 1800); }
+    if (quiet) quiet.pause();
+    try { navigator.mediaSession.playbackState = 'paused'; } catch (e) {}
+    sleepIdx = 0; sleepEnd = 0; paintSleep();
+    $('devs').textContent = ''; $('note').textContent = ''; $('glow').style.opacity = 0; paintClock();
+  }
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && playing && ac && ac.state !== 'running') ac.resume().catch(() => {}); if (!document.hidden) { postAnchor(); paintSky(); } });
+  $('play').addEventListener('click', start);
+  $('stopBtn').addEventListener('click', stop);
+  $('vol').addEventListener('input', () => { if (master && ac) master.gain.setTargetAtTime(+$('vol').value, ac.currentTime, 0.05); });
+
+  const SLEEP = [0, 15, 30, 60]; let sleepIdx = 0, sleepEnd = 0;
+  function paintSleep() { $('sleepBtn').textContent = SLEEP[sleepIdx] ? `timer ${SLEEP[sleepIdx]}′` : 'timer'; $('sleepBtn').setAttribute('aria-pressed', String(!!SLEEP[sleepIdx])); }
+  $('sleepBtn').addEventListener('click', () => { sleepIdx = (sleepIdx + 1) % SLEEP.length; sleepEnd = SLEEP[sleepIdx] ? Date.now() + SLEEP[sleepIdx] * 60000 : 0; paintSleep(); });
+  $('infoBtn').addEventListener('click', () => $('drawer').classList.add('open'));
+  $('closeBtn').addEventListener('click', () => $('drawer').classList.remove('open'));
+  window.NIC = { state: () => state, ctx: () => ac, sky: skyAt };
+
+  // ---------- hosted only: install, offline, server clock ----------
+  if (hosted) {
+    [['manifest', 'manifest.webmanifest'], ['apple-touch-icon', 'icon-180.png']].forEach(([rel, href]) => { const l = document.createElement('link'); l.rel = rel; l.href = href; document.head.appendChild(l); });
+    if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+    (async () => {
+      const est = [];
+      for (let i = 0; i < 3; i++) try {
+        const t0 = Date.now(), r = await fetch(location.pathname + '?ora=' + t0, { method: 'HEAD', cache: 'no-store' }), t1 = Date.now(), d = r.headers.get('date');
+        if (d) est.push(Date.parse(d) / 1000 + 0.5 - (t0 + t1) / 2000);
+      } catch (e) {}
+      if (!est.length) return;
+      est.sort((a, b) => a - b); const e = est[1] ?? est[0];
+      if (Math.abs(e) > 1.5) { clockFix = e; $('clockInfo').textContent = `L'orologio di questo dispositivo era sfasato di ${Math.round(Math.abs(e))} s: corretto.`; postAnchor(); paintSky(); }
+    })();
+  }
+}
+</script>
+</body>
+</html>
